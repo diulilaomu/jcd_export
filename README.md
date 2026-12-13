@@ -1,5 +1,7 @@
 # jcd-export
 
+[VegaCAD 官网](https://vgcad.com/) · [JCD 文件格式与兼容性研究](https://vgcad.com/technical/)
+
 用 Rust 读取 JCD 对象流，查看对象层级，导出原始点或文件中已有的多边形网格。库和命令行工具只依赖 Rust 标准库，不需要安装 CAD 软件。
 
 **先看对象清单。** 文件只有曲线和曲面时，可以导出控制点 CSV。只有 Type 4 记录包含可直接提取的网格。文件里有多边形时优先选 OBJ。
