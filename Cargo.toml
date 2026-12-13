@@ -5,6 +5,18 @@ edition = "2024"
 rust-version = "1.85"
 license = "Apache-2.0"
 publish = false
-description = "Read JCD object streams and extract stored points and facet meshes"
+description = "Read JCD objects, render JPEG previews and export CSV, OBJ and STL"
+
+[features]
+default = ["jpeg"]
+jpeg = ["dep:jpeg-encoder"]
+
+[dependencies]
+jpeg-encoder = { version = "0.6.1", optional = true }
+
+[[example]]
+name = "ring"
+path = "examples/ring.rs"
+required-features = ["jpeg"]
 
 [workspace]

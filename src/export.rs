@@ -5,7 +5,11 @@ use crate::model::{JcdDocument, JcdObject, Point};
 use std::io::{self, Write};
 
 mod mesh;
+mod preview;
 pub use mesh::{write_obj, write_stl};
+pub use preview::{PreviewOptions, PreviewReport, render_rgb};
+#[cfg(feature = "jpeg")]
+pub use preview::{encode_jpg, write_jpg};
 
 /// Visit each record in preorder. IDs start at one. Zero denotes the document.
 fn visit<'a>(

@@ -13,9 +13,35 @@ jcd-export inspect INPUT.jcd
 jcd-export points INPUT.jcd OUTPUT.csv
 jcd-export obj INPUT.jcd OUTPUT.obj
 jcd-export stl INPUT.jcd OUTPUT.stl
+jcd-export jpg INPUT.jcd OUTPUT.jpg [--size WxH] [--views 1|2|4] [--quality 1..100] [--wireframe]
 
+JPEG previews require the jpeg feature (enabled by default). Defaults: 1024x1024,
+one isometric view, quality 95. Use 128 to 4096 pixels per dimension.
 Extracts stored data, including hidden objects. OBJ and STL include only type 4
 meshes. STL requires triangles. Output files must not already exist.";
+
+#[cfg(feature = "jpeg")]
+fn preview_options(args: &[std::ffi::OsString]) -> Result<export::PreviewOptions, Box<dyn Error>> {
+    let mut options = export::PreviewOptions::default();
+    let mut args = args
+        .iter()
+        .map(|v| v.to_str().ok_or("invalid JPG argument"));
+    while let Some(flag) = args.next() {
+        let mut value = || args.next().ok_or("missing JPG option value")?;
+        match flag? {
+            "--size" => {
+                let (w, h) = value()?.split_once('x').ok_or("expected --size WxH")?;
+                options.width = w.parse()?;
+                options.height = h.parse()?;
+            }
+            "--views" => options.views = value()?.parse()?,
+            "--quality" => options.quality = value()?.parse()?,
+            "--wireframe" => options.wireframe = true,
+            other => return Err(format!("unknown JPG option: {other}").into()),
+        }
+    }
+    Ok(options)
+}
 
 fn write_new(
     path: &Path,
@@ -45,6 +71,10 @@ fn run() -> Result<(), Box<dyn Error>> {
             println!("{:?}, {} bytes (prefix only)", info.kind, info.byte_len);
             return Ok(());
         }
+        #[cfg(not(feature = "jpeg"))]
+        ("jpg" | "jpeg", _) => return Err("rebuild with --features jpeg to enable JPG".into()),
+        #[cfg(feature = "jpeg")]
+        ("jpg" | "jpeg", 3..) => {}
         ("inspect", 2) | ("points" | "obj" | "stl", 3) => {}
         _ => return Err(USAGE.into()),
     }
@@ -58,6 +88,24 @@ fn run() -> Result<(), Box<dyn Error>> {
     }
     let doc = parse_document(&data)?;
     drop(data);
+    #[cfg(feature = "jpeg")]
+    if matches!(command, "jpg" | "jpeg") {
+        let options = preview_options(&args[3..])?;
+        eprintln!(
+            "Stored geometry, including hidden objects and Boolean inputs. Surfaces show control nets."
+        );
+        return Ok(write_new(Path::new(&args[2]), |out| {
+            let report = export::write_jpg(&doc, out, &options)?;
+            eprintln!(
+                "{} segments, {} triangles, {} outline fallbacks, {} unresolved references",
+                report.segments,
+                report.triangles,
+                report.outline_fallbacks,
+                report.unresolved_references
+            );
+            Ok(())
+        })?);
+    }
     if command == "inspect" {
         let mut out = BufWriter::new(io::stdout().lock());
         export::write_inventory(&doc, &mut out)?;

@@ -3,3 +3,6 @@
 *.csv
 *.obj
 *.stl
+*.jpg
+*.jpeg
+!examples/ring.jpg

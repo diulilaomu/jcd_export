@@ -2,17 +2,17 @@ use super::{invalid, visit, xyz};
 use crate::model::{FACET_REVERSED, JcdDocument, JcdObject, Point};
 use std::io::{self, Write};
 
-struct Mesh<'a> {
+pub(super) struct Mesh<'a> {
     id: usize,
-    points: &'a [Point],
+    pub(super) points: &'a [Point],
     sizes: &'a [i32],
     indices: &'a [u32],
-    reversed: bool,
+    pub(super) reversed: bool,
 }
 
 impl Mesh<'_> {
-    // Each range and index is checked once in meshes(), before slicing.
-    fn faces(&self) -> impl Iterator<Item = &[u32]> {
+    // Each range and index is checked in checked_mesh(), before slicing.
+    pub(super) fn faces(&self) -> impl Iterator<Item = &[u32]> {
         let mut remaining = self.indices;
         self.sizes.iter().map(move |&n| {
             let (face, tail) = remaining.split_at(n as usize);
@@ -22,56 +22,62 @@ impl Mesh<'_> {
     }
 }
 
+pub(super) fn checked_mesh(id: usize, object: &JcdObject) -> io::Result<Option<Mesh<'_>>> {
+    let JcdObject::FacetMesh {
+        pab,
+        polygon_sizes,
+        vertex_indices,
+    } = object
+    else {
+        return Ok(None);
+    };
+    let mut count = 0usize;
+    for &size in polygon_sizes {
+        if size < 3 {
+            return Err(invalid(format!("object {id}: polygon has {size} vertices")));
+        }
+        count = count
+            .checked_add(size as usize)
+            .ok_or_else(|| invalid("polygon size overflow"))?;
+    }
+    if count != vertex_indices.len() {
+        return Err(invalid(format!(
+            "object {id}: inconsistent polygon index count"
+        )));
+    }
+    if count == 0 {
+        return Ok(None);
+    }
+    if let Some(i) = vertex_indices
+        .iter()
+        .find(|&&i| i as usize >= pab.points.len())
+    {
+        return Err(invalid(format!(
+            "object {id}: vertex index {i} out of range"
+        )));
+    }
+    if pab
+        .points
+        .iter()
+        .any(|p| !xyz(p).into_iter().all(f32::is_finite))
+    {
+        return Err(invalid(format!("object {id}: non-finite vertex")));
+    }
+    Ok(Some(Mesh {
+        id,
+        points: &pab.points,
+        sizes: polygon_sizes,
+        indices: vertex_indices,
+        reversed: pab.base.packed_flags & FACET_REVERSED != 0,
+    }))
+}
+
 fn meshes(doc: &JcdDocument) -> io::Result<Vec<Mesh<'_>>> {
     let mut result = Vec::new();
     visit(doc, |id, _, object| {
-        let JcdObject::FacetMesh {
-            pab,
-            polygon_sizes,
-            vertex_indices,
-        } = object
-        else {
-            return Ok(());
-        };
-        let mut count = 0usize;
-        for &size in polygon_sizes {
-            if size < 3 {
-                return Err(invalid(format!("object {id}: polygon has {size} vertices")));
-            }
-            count = count
-                .checked_add(size as usize)
-                .ok_or_else(|| invalid("polygon size overflow"))?;
+        if let Some(mesh) = checked_mesh(id, object)? {
+            result.push(mesh);
         }
-        if count != vertex_indices.len() {
-            return Err(invalid(format!(
-                "object {id}: inconsistent polygon index count"
-            )));
-        }
-        if count == 0 {
-            return Ok(());
-        }
-        if let Some(i) = vertex_indices
-            .iter()
-            .find(|&&i| i as usize >= pab.points.len())
-        {
-            return Err(invalid(format!(
-                "object {id}: vertex index {i} out of range"
-            )));
-        }
-        if pab
-            .points
-            .iter()
-            .any(|p| !xyz(p).into_iter().all(f32::is_finite))
-        {
-            return Err(invalid(format!("object {id}: non-finite vertex")));
-        }
-        result.push(Mesh {
-            id,
-            points: &pab.points,
-            sizes: polygon_sizes,
-            indices: vertex_indices,
-            reversed: pab.base.packed_flags & FACET_REVERSED != 0,
-        });
         Ok(())
     })?;
     if result.is_empty() {
