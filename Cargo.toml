@@ -1,0 +1,10 @@
+[package]
+name = "jcd-export"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "Apache-2.0"
+publish = false
+description = "Read JCD object streams and extract stored points and facet meshes"
+
+[workspace]

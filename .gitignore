@@ -1,0 +1,5 @@
+/target/
+*.jcd
+*.csv
+*.obj
+*.stl
